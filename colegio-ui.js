@@ -1,5 +1,5 @@
 /* ============================================================================
-   COLEGIO-UI 1.1.1 — Biblioteca compartida de los widgets de Grist
+   COLEGIO-UI 1.2.0 — Biblioteca compartida de los widgets de Grist
    ----------------------------------------------------------------------------
    Uso básico:
      const ui = ColegioUI.iniciar({
@@ -19,7 +19,7 @@
 (function (global) {
   "use strict";
 
-  const VERSION = "1.1.1";
+  const VERSION = "1.2.0";
 
   /* ==========================================================================
      UTILIDADES
@@ -401,7 +401,11 @@
     function aplicar() {
       if (estado.auto) {
         const ancho = typeof opc.anchoBase === "function" ? opc.anchoBase() : opc.anchoBase;
-        estado.valor = redondear(limitar((window.innerWidth - 10) / ancho, opc.minAuto, opc.maxAuto));
+        // Si hay un panel lateral visible, el contenido solo dispone del espacio restante
+        const panel = document.querySelector(".cu-panel");
+        const resta = panel && panel.offsetParent && window.getComputedStyle(panel).position === "sticky"
+          ? panel.getBoundingClientRect().width : 0;
+        estado.valor = redondear(limitar((window.innerWidth - resta - 10) / ancho, opc.minAuto, opc.maxAuto));
       }
       document.documentElement.style.setProperty("--cu-zoom", estado.valor);
       salida.textContent = Math.round(estado.valor * 100) + " %";
@@ -464,6 +468,207 @@
     el.classList.toggle("cu-mensaje--alerta", tipo === "alerta");
     el.textContent = texto || "";
     el.hidden = !texto;
+  }
+
+
+  /* ==========================================================================
+     PANEL DE BÚSQUEDA (lista lateral con buscador y letras A–Z)
+     Sirve para estudiantes, tutores o cualquier lista de registros.
+
+       const panel = ColegioUI.panelBusqueda({
+         contenedor: "#panel",
+         nombre: r => r.Nombre,               // texto principal, orden y letra
+         detalle: r => r.Curso,               // segunda línea (opcional)
+         foto: r => util.foto(FOTOS, r.MoodleID),   // miniatura (opcional)
+         buscarEn: r => [r.Nombre, r.Cedula, r.Curso],
+         alSeleccionar: registro => dibujarFicha(registro)
+       });
+       grist.onRecords(recs => panel.datos(recs));
+       grist.onRecord(rec => rec && panel.seleccionar(rec.id, { moverCursor: false }));
+     ========================================================================== */
+
+  /** Texto en minúsculas, sin acentos y sin puntos entre dígitos (7.719.076 → 7719076). */
+  util.normalizar = t => String(t ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase().replace(/(\d)\.(?=\d)/g, "$1").trim();
+
+  function panelBusqueda(opciones = {}) {
+    const opc = Object.assign({
+      contenedor: "#panel",
+      titulo: "",
+      nombre: r => util.texto(r.Nombre),
+      detalle: null,
+      foto: null,
+      buscarEn: null,
+      letras: true,
+      marcador: "Buscar",
+      unidad: ["registro", "registros"],
+      vacio: "Sin resultados.",
+      moverCursor: true,
+      anchoTelefono: 700,
+      textoBoton: "☰ Lista",
+      barra: null,
+      alSeleccionar: null
+    }, opciones);
+
+    const raiz = typeof opc.contenedor === "string" ? document.querySelector(opc.contenedor) : opc.contenedor;
+    if (!raiz) { console.warn(`ColegioUI: no se encontró el panel «${opc.contenedor}».`); return null; }
+    raiz.classList.add("cu-panel", "cu-no-imprimir");
+    raiz.setAttribute("aria-label", opc.titulo || "Lista");
+    raiz.innerHTML =
+      (opc.titulo ? `<h2 class="cu-panel-titulo">${util.esc(opc.titulo)}</h2>` : "") +
+      `<input type="search" class="cu-busqueda cu-panel-buscar" placeholder="${util.esc(opc.marcador)}" aria-label="${util.esc(opc.marcador)}">` +
+      (opc.letras ? `<nav class="cu-panel-letras" aria-label="Filtrar por inicial"></nav>` : "") +
+      `<p class="cu-panel-info" aria-live="polite"></p>` +
+      `<ul class="cu-panel-lista"></ul>`;
+    document.body.classList.add("cu-con-panel-activo");
+
+    const inp = raiz.querySelector(".cu-panel-buscar");
+    const nav = raiz.querySelector(".cu-panel-letras");
+    const info = raiz.querySelector(".cu-panel-info");
+    const ul = raiz.querySelector(".cu-panel-lista");
+
+    let registros = [];
+    let letra = "";
+    let seleccionado = 0;
+
+    const nombreDe = r => util.texto(opc.nombre(r));
+    const detalleDe = r => opc.detalle ? util.texto(opc.detalle(r)) : "";
+    const textoBusqueda = r => util.normalizar(
+      (opc.buscarEn ? [].concat(opc.buscarEn(r)) : [nombreDe(r), detalleDe(r)]).map(util.texto).join(" "));
+
+    // --- Modo teléfono: la lista ocupa la pantalla hasta elegir un registro ---
+    const esTelefono = () => window.innerWidth < opc.anchoTelefono;
+    const verLista = (si) => document.body.classList.toggle("cu-ver-lista", !!si && esTelefono());
+    const botonLista = boton(opc.textoBoton, "cu-panel-abrir", "Volver a la lista");
+    botonLista.addEventListener("click", () => { verLista(true); inp.focus(); });
+    const destino = opc.barra && opc.barra.zonaFiltros;
+    if (destino) destino.insertBefore(botonLista, destino.firstChild);
+    else raiz.parentNode.insertBefore(botonLista, raiz.nextSibling);
+
+    function dibujarLetras() {
+      if (!nav) return;
+      const presentes = new Set(registros.map(r => r.__letra));
+      const todas = "ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("");
+      nav.innerHTML = [`<button type="button" data-letra="" title="Todas">•</button>`]
+        .concat(todas.map(l => `<button type="button" data-letra="${l}"${presentes.has(l) ? "" : " disabled"}>${l}</button>`))
+        .join("");
+      nav.querySelectorAll("button").forEach(b => {
+        const activa = b.dataset.letra === letra;
+        b.classList.toggle("cu-activa", activa);
+        b.setAttribute("aria-pressed", activa ? "true" : "false");
+      });
+    }
+
+    function visibles() {
+      const terminos = util.normalizar(inp.value).split(/\s+/).filter(Boolean);
+      return registros.filter(r => terminos.length
+        ? terminos.every(t => r.__busqueda.includes(t))
+        : (!letra || r.__letra === letra));
+    }
+
+    function dibujarLista() {
+      const lista = visibles();
+      const [uno, varios] = opc.unidad;
+      info.textContent = inp.value.trim()
+        ? util.plural(lista.length, "resultado")
+        : util.plural(lista.length, uno, varios) + (letra ? ` · letra ${letra}` : "");
+      if (!lista.length) { ul.innerHTML = `<li class="cu-panel-vacio">${util.esc(opc.vacio)}</li>`; return; }
+      ul.innerHTML = lista.map(r => {
+        const det = detalleDe(r);
+        const foto = opc.foto ? `<img class="cu-panel-foto" src="${util.esc(opc.foto(r) || util.FOTO_VACIA)}" alt="" loading="lazy" onerror="this.onerror=null;this.src=ColegioUI.util.FOTO_VACIA">` : "";
+        return `<li><button type="button" data-id="${r.id}"${r.id === seleccionado ? ' class="cu-activo" aria-current="true"' : ""}>` +
+          `${foto}<span class="cu-panel-textos"><span class="cu-panel-nombre">${util.esc(nombreDe(r))}</span>` +
+          `${det ? `<span class="cu-panel-detalle">${util.esc(det)}</span>` : ""}</span></button></li>`;
+      }).join("");
+    }
+
+    function marcar() {
+      ul.querySelectorAll("button[data-id]").forEach(b => {
+        const activo = Number(b.dataset.id) === seleccionado;
+        b.classList.toggle("cu-activo", activo);
+        activo ? b.setAttribute("aria-current", "true") : b.removeAttribute("aria-current");
+        if (activo) b.scrollIntoView({ block: "nearest" });
+      });
+    }
+
+    /** Selecciona un registro por id. Opciones: avisar (llama a alSeleccionar), moverCursor (mueve el cursor de Grist). */
+    function seleccionar(id, { avisar = true, moverCursor = opc.moverCursor } = {}) {
+      id = Number(id) || 0;
+      const r = registros.find(x => x.id === id);
+      if (!r) return null;
+      const cambia = id !== seleccionado;
+      seleccionado = id;
+      marcar();
+      verLista(false);
+      if (moverCursor && cambia && global.grist && global.grist.setCursorPos) {
+        try { global.grist.setCursorPos({ rowId: id }); } catch (e) { /* sin cursor */ }
+      }
+      if (avisar && typeof opc.alSeleccionar === "function") opc.alSeleccionar(r);
+      return r;
+    }
+
+    /** Carga los registros (por ejemplo, desde grist.onRecords). Conserva la selección si sigue existiendo. */
+    function datos(lista) {
+      registros = (lista || []).map(r => Object.assign({}, r, {
+        __letra: util.normalizar(nombreDe(r)).charAt(0).toUpperCase(),
+        __busqueda: textoBusqueda(r)
+      })).sort((a, b) => util.comparar(nombreDe(a), nombreDe(b)));
+      if (letra && !registros.some(r => r.__letra === letra)) letra = "";
+      dibujarLetras();
+      dibujarLista();
+      const actual = registros.find(r => r.id === seleccionado);
+      if (actual) { if (typeof opc.alSeleccionar === "function") opc.alSeleccionar(actual); }
+      else { seleccionado = 0; verLista(true); }
+    }
+
+    if (nav) nav.addEventListener("click", ev => {
+      const b = ev.target.closest("button");
+      if (!b || b.disabled) return;
+      letra = b.dataset.letra;
+      inp.value = "";
+      dibujarLetras();
+      dibujarLista();
+    });
+    ul.addEventListener("click", ev => {
+      const b = ev.target.closest("button[data-id]");
+      if (b) seleccionar(b.dataset.id);
+    });
+    inp.addEventListener("input", util.retrasar(dibujarLista, 120));
+    inp.addEventListener("keydown", ev => {
+      if (ev.key === "Enter") {
+        dibujarLista();
+        const primero = ul.querySelector("button[data-id]");
+        if (primero) seleccionar(primero.dataset.id);
+      } else if (ev.key === "Escape") {
+        inp.value = "";
+        dibujarLista();
+      }
+    });
+    window.addEventListener("resize", () => { if (!esTelefono()) document.body.classList.remove("cu-ver-lista"); });
+
+    // Altura de la barra superior, para que el panel quede fijo debajo de ella
+    const barraSup = document.querySelector(".cu-barra");
+    if (barraSup && global.ResizeObserver) {
+      new ResizeObserver(() => document.documentElement.style.setProperty("--cu-alto-barra", barraSup.offsetHeight + "px"))
+        .observe(barraSup);
+    }
+
+    dibujarLetras();
+    dibujarLista();
+    if (opc.barra && opc.barra.zoom) opc.barra.zoom.aplicar();   // recalcula el zoom sin el ancho del panel
+
+    return {
+      elemento: raiz,
+      datos,
+      seleccionar,
+      get seleccionado() { return seleccionado; },
+      get registro() { return registros.find(r => r.id === seleccionado) || null; },
+      get registros() { return registros.slice(); },
+      /** Vacía el buscador y la letra. */
+      limpiar() { inp.value = ""; letra = ""; dibujarLetras(); dibujarLista(); },
+      /** En el teléfono, muestra la lista (true) o el contenido (false). */
+      verLista
+    };
   }
 
   /* ==========================================================================
@@ -596,5 +801,5 @@
   /* ==========================================================================
      EXPORTACIÓN
      ========================================================================== */
-  global.ColegioUI = { version: VERSION, iniciar, requiere, util, cargando, mensaje, preferencia: { leer: leerPref, guardar: guardarPref } };
+  global.ColegioUI = { version: VERSION, iniciar, requiere, panelBusqueda, util, cargando, mensaje, preferencia: { leer: leerPref, guardar: guardarPref } };
 })(window);
