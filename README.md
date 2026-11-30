@@ -82,6 +82,50 @@ ui.filtros.vista.fijar("materia");          // por ejemplo, al hacer clic en un 
 ui.filtros.sinPadres.mostrar(!!mapeo.TipoCarga);
 ```
 
+## Panel de búsqueda
+
+`ColegioUI.panelBusqueda()` crea una lista lateral con buscador, letras A–Z y miniaturas. Sirve para estudiantes, tutores o cualquier lista de registros.
+
+- El buscador ignora acentos y mayúsculas, acepta cédulas con o sin puntos y combina palabras («penner 8»). Enter abre el primer resultado y Escape vacía la búsqueda.
+- Las letras sin registros aparecen deshabilitadas; «•» muestra todos.
+- En el teléfono (menos de 700 px), la lista ocupa la pantalla hasta elegir un registro, y el botón «☰ Lista» vuelve a ella.
+- El panel nunca se imprime, y el zoom automático descuenta su ancho.
+
+HTML del widget:
+
+```html
+<div class="cu-con-panel">
+  <aside id="panel"></aside>
+  <main id="app" class="cu-pagina"> … contenido … </main>
+</div>
+```
+
+JavaScript:
+
+```js
+const panel = ColegioUI.panelBusqueda({
+  contenedor: "#panel",
+  barra: ui,                                   // objeto de iniciar(): el botón «☰ Lista» va a la barra
+  titulo: "Estudiantes",
+  marcador: "Nombre, cédula o curso",
+  unidad: ["estudiante", "estudiantes"],
+  nombre: r => r.Nombre,                       // texto principal, orden alfabético e inicial
+  detalle: r => r.Curso,                       // segunda línea (opcional)
+  foto: r => ColegioUI.util.foto(FOTOS, r.MoodleID),   // miniatura (opcional)
+  buscarEn: r => [r.Nombre, r.Llamado, r.Cedula, r.Curso, r.Email],
+  alSeleccionar: registro => dibujarFicha(registro)
+});
+
+grist.onRecords(registros => panel.datos(registros));
+grist.onRecord(r => r && panel.seleccionar(r.id, { moverCursor: false }));
+```
+
+Otras opciones: `letras` (false para ocultarlas), `vacio` (texto sin resultados), `moverCursor` (true por defecto: mueve el cursor de Grist al elegir), `anchoTelefono` y `textoBoton`.
+
+El panel devuelve `datos(lista)`, `seleccionar(id, { avisar, moverCursor })`, `seleccionado` (id), `registro`, `registros`, `limpiar()` y `verLista(sí/no)`. Al recibir datos nuevos, `datos()` conserva la selección y vuelve a llamar a `alSeleccionar` con el registro actualizado.
+
+Para que otro widget de la página siga la selección («Seleccionar por»), declare `allowSelectBy: true` en `grist.ready`.
+
 ## Utilidades (`ColegioUI.util`)
 
 | Función | Uso |
@@ -97,6 +141,7 @@ ui.filtros.sinPadres.mostrar(!!mapeo.TipoCarga);
 | `celdaNota(v, resaltar, tipo)` | Nota con insignia (por defecto, resalta el 1) |
 | `plural(n, singular, plural)` | «3 estudiantes» |
 | `retrasar(fn, ms)` | Espera a que el usuario deje de escribir |
+| `normalizar(texto)` | Minúsculas, sin acentos y sin puntos entre dígitos, para comparar búsquedas |
 
 `fuente` es `{ base, token, extension, ancho, alto }` y la define cada widget.
 
@@ -116,12 +161,14 @@ Otras funciones: `ColegioUI.cargando(titulo, detalle)` devuelve una función que
 | `cu-mensaje` (`--alerta`) | Mensajes y avisos |
 | `cu-foto` (`--chica`, `--mediana`, `--grande`) | Fotos |
 | `cu-boton` (`--primario`, `--activo`), `cu-select`, `cu-check` | Controles fuera de la barra |
+| `cu-con-panel`, `cu-panel` | Diseño con panel de búsqueda lateral |
 | `cu-zoom`, `cu-no-imprimir` | Zoom de pantalla y elementos que no se imprimen |
 
 Variables principales: `--cu-tinta`, `--cu-suave`, `--cu-linea`, `--cu-banda`, `--cu-marino`, `--cu-marino-claro`, `--cu-acento`, `--cu-alerta`, `--cu-exito` y `--cu-fuente`.
 
 ## Historial
 
+- **1.2.0**: `ColegioUI.panelBusqueda()` (lista lateral con buscador, letras A–Z y modo teléfono) y `util.normalizar()`.
 - **1.1.1**: `sinRef` reconoce la columna a mostrar (texto) como referencia con valor y acepta listas de referencias.
 - **1.1.0**: `fijar()` en los filtros; el setter `valor` guarda la preferencia; `ocultarOpcion` avisa el cambio; `util.hoy()`, `util.sinRef()` y `ColegioUI.requiere()`.
 - **1.0.0**: versión inicial.
