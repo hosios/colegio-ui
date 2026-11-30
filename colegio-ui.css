@@ -1,5 +1,5 @@
 /* ============================================================================
-   COLEGIO-UI 1.1.1 — Hoja de estilos compartida de los widgets de Grist
+   COLEGIO-UI 1.2.0 — Hoja de estilos compartida de los widgets de Grist
    ----------------------------------------------------------------------------
    - Paleta azul marino (Libretas / Notas 1), tipografía Source Sans 3
    - Barra superior común: filtros, zoom, escala de grises, acciones, imprimir
@@ -202,10 +202,68 @@ html.cu-gris .cu-contenido { filter: grayscale(1); }
 .cu-foto--grande { width: 120px; height: 150px; }
 
 /* ---------------------------------------------------------------------------
-   11. IMPRESIÓN (el tamaño de página lo define colegio-ui.js; carta por defecto)
+   11. PANEL DE BÚSQUEDA (lista lateral)
+   Estructura: <div class="cu-con-panel"><aside id="panel"></aside><main id="app"></main></div>
+   --------------------------------------------------------------------------- */
+.cu-con-panel { display: grid; grid-template-columns: 270px minmax(0, 1fr); align-items: start; }
+.cu-panel {
+  position: sticky; top: var(--cu-alto-barra, 0px);
+  display: flex; flex-direction: column; gap: 8px;
+  height: calc(100vh - var(--cu-alto-barra, 0px));
+  padding: 12px 12px 0; border-right: 1px solid var(--cu-linea);
+  background: var(--cu-fondo); font: 14px/1.4 var(--cu-fuente);
+}
+.cu-panel-titulo { margin: 0; font-size: 15px; font-weight: 700; }
+.cu-panel .cu-busqueda { width: 100%; min-width: 0; }
+.cu-panel-letras { display: flex; flex-wrap: wrap; gap: 2px; }
+.cu-panel-letras button {
+  all: unset; box-sizing: border-box; min-width: 21px; padding: 1px 0;
+  text-align: center; font-size: 12px; font-weight: 600; border-radius: 3px;
+  color: var(--cu-acento); cursor: pointer;
+}
+.cu-panel-letras button:hover:not([disabled]):not(.cu-activa) { background: var(--cu-banda); }
+.cu-panel-letras button.cu-activa { background: var(--cu-acento); color: #fff; }
+.cu-panel-letras button[disabled] { color: var(--cu-tenue); cursor: default; }
+.cu-panel-letras button:focus-visible { outline: 2px solid var(--cu-acento); outline-offset: 1px; }
+.cu-panel-info { margin: 0; font-size: 12px; color: var(--cu-suave); }
+.cu-panel-lista { flex: 1; min-height: 0; overflow-y: auto; list-style: none; margin: 0 -12px; padding: 0 0 12px; }
+.cu-panel-lista button {
+  all: unset; box-sizing: border-box; width: 100%;
+  display: flex; align-items: center; gap: 9px;
+  padding: 5px 12px; cursor: pointer; border-left: 3px solid transparent;
+}
+.cu-panel-lista button:hover { background: var(--cu-resalte); }
+.cu-panel-lista button:focus-visible { outline: 2px solid var(--cu-acento); outline-offset: -2px; }
+.cu-panel-lista button.cu-activo { background: var(--cu-banda); border-left-color: var(--cu-acento); }
+.cu-panel-foto {
+  flex: none; width: 32px; height: 40px; object-fit: cover;
+  border: 1px solid var(--cu-linea); border-radius: 3px; background: var(--cu-banda);
+}
+.cu-panel-textos { display: flex; flex-direction: column; min-width: 0; }
+.cu-panel-nombre { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cu-panel-lista button.cu-activo .cu-panel-nombre { color: var(--cu-acento); }
+.cu-panel-detalle { font-size: 12px; color: var(--cu-suave); }
+.cu-panel-vacio { padding: 10px 12px; color: var(--cu-suave); }
+
+/* Botón «☰ Lista»: solo en el teléfono */
+.cu-panel-abrir { display: none; }
+
+@media (max-width: 699px) {
+  .cu-con-panel { display: block; }
+  .cu-panel { display: none; position: static; height: auto; min-height: calc(100vh - var(--cu-alto-barra, 0px)); border-right: 0; }
+  .cu-panel-lista { overflow: visible; }
+  body.cu-ver-lista .cu-panel { display: flex; }
+  body.cu-ver-lista .cu-con-panel > :not(.cu-panel) { display: none; }
+  body.cu-con-panel-activo .cu-panel-abrir { display: inline-block; }
+  body.cu-ver-lista .cu-panel-abrir { display: none; }
+}
+
+/* ---------------------------------------------------------------------------
+   12. IMPRESIÓN (el tamaño de página lo define colegio-ui.js; carta por defecto)
    --------------------------------------------------------------------------- */
 @media print {
-  .cu-barra, .cu-no-imprimir, .cu-mensaje--alerta, .cu-cargando { display: none !important; }
+  .cu-barra, .cu-no-imprimir, .cu-mensaje--alerta, .cu-cargando, .cu-panel-abrir { display: none !important; }
+  .cu-con-panel { display: block; }
   .cu-zoom { zoom: 1 !important; }
   .cu-pagina { padding: 0; }
   body.cu { font-size: 11px; }
