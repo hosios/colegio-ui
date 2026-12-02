@@ -1,6 +1,6 @@
 # colegio-ui
 
-Biblioteca compartida de estilos y funciones para los widgets personalizados de Grist del Colegio. Ofrece una barra superior común (filtros, zoom, escala de grises, acciones e impresión), la paleta azul marino y los componentes de tablas, grupos, insignias, mensajes y fotos.
+Biblioteca compartida de estilos y funciones para los widgets personalizados de Grist del Colegio. Ofrece una barra superior común (filtros, zoom, escala de grises, tema claro u oscuro, acciones e impresión), la paleta azul marino y los componentes de tablas, grupos, insignias, mensajes y fotos.
 
 Este repositorio es público. No incluya datos de estudiantes, tokens ni direcciones internas: cada widget entrega esa configuración por su cuenta.
 
@@ -25,7 +25,7 @@ if (!window.ColegioUI) {
     'No se pudo cargar la biblioteca colegio-ui.js. Revise la dirección del script en el HTML.</p>');
   throw new Error("colegio-ui.js no se cargó");
 }
-ColegioUI.requiere("1.1");   // versión 1.x, al menos 1.1
+ColegioUI.requiere("1.3");   // versión 1.x, al menos 1.3
 ```
 
 `requiere` muestra un aviso en pantalla y detiene el widget si la versión cargada no es compatible.
@@ -40,6 +40,7 @@ const ui = ColegioUI.iniciar({
   zoom: { anchoBase: 1000 },  // ancho de diseño en px; false para ocultar el zoom
   zoomEnContenedor: true,     // false si el widget aplica .cu-zoom a sus propios elementos
   gris: true,                 // casilla «Escala de grises»; o { etiqueta: "Borrador", alCambiar(activo) {} }
+  tema: true,                 // botón ☀/☾ (tema claro u oscuro); o { alCambiar(tema) {} }
   impresion: { tamano: "letter", orientacion: "portrait", margen: "12mm 12mm 14mm" },
   filtros: [ /* ver abajo */ ],
   acciones: [ { id: "curso", texto: "Imprimir curso", alHacerClic: imprimirCurso } ],
@@ -47,7 +48,7 @@ const ui = ColegioUI.iniciar({
 });
 ```
 
-`iniciar` devuelve un objeto con `filtros`, `acciones`, `zoom`, `gris`, `botonImprimir`, `zonaFiltros` (para insertar controles especiales), `pagina(opciones)` y `mostrarBarra(visible)`.
+`iniciar` devuelve un objeto con `filtros`, `acciones`, `zoom`, `gris`, `tema`, `botonImprimir`, `zonaFiltros` (para insertar controles especiales), `pagina(opciones)` y `mostrarBarra(visible)`.
 
 ### Zoom
 
@@ -56,6 +57,22 @@ El zoom es automático por defecto: adapta el contenido al ancho del panel segú
 ### Escala de grises
 
 La casilla agrega la clase `cu-gris` al elemento `<html>`. El contenedor se muestra e imprime en grises, y el CSS del widget puede reaccionar a esa clase (por ejemplo, `.cu-gris .firma { display: block; }`).
+
+### Tema claro u oscuro
+
+Con `tema: true`, la barra muestra un botón ☾ (pasar al tema oscuro) o ☀ (volver al claro).
+
+- La elección es de cada usuario y vale para **todos los widgets que tienen tema**: se guarda con una clave común (`colegio-ui.tema`), no con la `clave` del widget. Si hay otro widget abierto en la misma página, cambia también.
+- Sin una elección guardada, el widget sigue el tema del sistema operativo o del navegador.
+- La biblioteca pone `data-tema="oscuro"` o `data-tema="claro"` en `<html>`. Los componentes `cu-` usan las variables de color, así que cambian solos. Los colores propios del widget se ajustan con ese selector:
+
+```css
+html[data-tema="oscuro"] .tarjeta { background: #1b2635; }
+```
+
+- La impresión siempre sale en el tema claro.
+- `ui.tema.valor` devuelve `"claro"` u `"oscuro"`, y `ui.tema.fijar("oscuro")` lo cambia desde el código. `alCambiar(tema)` avisa cada cambio.
+- Los widgets sin `tema: true` siguen siempre en el tema claro. Active la opción solo en los widgets cuyo CSS propio ya tenga la versión oscura.
 
 ## Filtros
 
@@ -120,6 +137,12 @@ grist.onRecords(registros => panel.datos(registros));
 grist.onRecord(r => r && panel.seleccionar(r.id, { moverCursor: false }));
 ```
 
+Opciones de la versión 1.3:
+
+- `flechas: true`: las flechas ↑ y ↓ eligen el registro anterior o siguiente de la lista visible, también desde el buscador. En otros campos de texto o listas, las flechas conservan su función normal.
+- `grupo: r => r.Curso`: agrupa la lista bajo encabezados (por ejemplo, por curso). `ordenGrupo: r => r.OrdenCurso` ordena los grupos; sin esa opción, se ordenan alfabéticamente.
+- `claseFila: r => r.Activo ? "" : "cu-inactivo"`: agrega una clase a la fila. `cu-inactivo` ya viene con estilo (nombre y foto atenuados).
+
 Otras opciones: `letras` (false para ocultarlas), `vacio` (texto sin resultados), `moverCursor` (true por defecto: mueve el cursor de Grist al elegir), `anchoTelefono` y `textoBoton`.
 
 El panel devuelve `datos(lista)`, `seleccionar(id, { avisar, moverCursor })`, `seleccionado` (id), `registro`, `registros`, `limpiar()` y `verLista(sí/no)`. Al recibir datos nuevos, `datos()` conserva la selección y vuelve a llamar a `alSeleccionar` con el registro actualizado.
@@ -142,6 +165,7 @@ Para que otro widget de la página siga la selección («Seleccionar por»), dec
 | `plural(n, singular, plural)` | «3 estudiantes» |
 | `retrasar(fn, ms)` | Espera a que el usuario deje de escribir |
 | `normalizar(texto)` | Minúsculas, sin acentos y sin puntos entre dígitos, para comparar búsquedas |
+| `cursoCorto(nombre)` | Nombre corto de un curso: «Séptimos», «7°A» o «7° Grado» → «7° grado»; «Primeros» o «1°CB» → «1° curso» |
 
 `fuente` es `{ base, token, extension, ancho, alto }` y la define cada widget.
 
@@ -162,12 +186,15 @@ Otras funciones: `ColegioUI.cargando(titulo, detalle)` devuelve una función que
 | `cu-foto` (`--chica`, `--mediana`, `--grande`) | Fotos |
 | `cu-boton` (`--primario`, `--activo`), `cu-select`, `cu-check` | Controles fuera de la barra |
 | `cu-con-panel`, `cu-panel` | Diseño con panel de búsqueda lateral |
+| `cu-panel-grupo`, `cu-inactivo` | Encabezado de grupo y fila atenuada del panel |
+| `cu-tema` | Botón ☀/☾ de la barra |
 | `cu-zoom`, `cu-no-imprimir` | Zoom de pantalla y elementos que no se imprimen |
 
 Variables principales: `--cu-tinta`, `--cu-suave`, `--cu-linea`, `--cu-banda`, `--cu-marino`, `--cu-marino-claro`, `--cu-acento`, `--cu-alerta`, `--cu-exito` y `--cu-fuente`.
 
 ## Historial
 
+- **1.3.0**: tema claro u oscuro con el botón ☀/☾ (`tema: true`, elección común a todos los widgets e impresión siempre clara); en `panelBusqueda`, `flechas`, `grupo`, `ordenGrupo` y `claseFila`; `util.cursoCorto()`.
 - **1.2.0**: `ColegioUI.panelBusqueda()` (lista lateral con buscador, letras A–Z y modo teléfono) y `util.normalizar()`.
 - **1.1.1**: `sinRef` reconoce la columna a mostrar (texto) como referencia con valor y acepta listas de referencias.
 - **1.1.0**: `fijar()` en los filtros; el setter `valor` guarda la preferencia; `ocultarOpcion` avisa el cambio; `util.hoy()`, `util.sinRef()` y `ColegioUI.requiere()`.
