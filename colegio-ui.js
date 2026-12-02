@@ -1,5 +1,5 @@
 /* ============================================================================
-   COLEGIO-UI 1.3.0 — Biblioteca compartida de los widgets de Grist
+   COLEGIO-UI 1.3.1 — Biblioteca compartida de los widgets de Grist
    ----------------------------------------------------------------------------
    Uso básico:
      const ui = ColegioUI.iniciar({
@@ -20,7 +20,7 @@
 (function (global) {
   "use strict";
 
-  const VERSION = "1.3.0";
+  const VERSION = "1.3.1";
 
   /* ==========================================================================
      UTILIDADES
