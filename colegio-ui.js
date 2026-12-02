@@ -1,5 +1,5 @@
 /* ============================================================================
-   COLEGIO-UI 1.2.0 — Biblioteca compartida de los widgets de Grist
+   COLEGIO-UI 1.3.0 — Biblioteca compartida de los widgets de Grist
    ----------------------------------------------------------------------------
    Uso básico:
      const ui = ColegioUI.iniciar({
@@ -7,6 +7,7 @@
        contenedor: "#app",             // contenido del widget
        zoom: { anchoBase: 1000 },      // false para no mostrar el zoom
        gris: true,                     // casilla «Escala de grises»
+       tema: true,                     // botón ☀/☾ (tema claro u oscuro)
        impresion: { tamano: "letter", orientacion: "portrait", margen: "12mm" },
        filtros: [ ... ],               // ver README
        acciones: [ ... ],              // botones adicionales
@@ -19,7 +20,7 @@
 (function (global) {
   "use strict";
 
-  const VERSION = "1.2.0";
+  const VERSION = "1.3.0";
 
   /* ==========================================================================
      UTILIDADES
@@ -491,6 +492,26 @@
   util.normalizar = t => String(t ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "")
     .toLowerCase().replace(/(\d)\.(?=\d)/g, "$1").trim();
 
+  /**
+   * Nombre corto de un curso: «Séptimos», «7°A» o «7° Grado» → «7° grado»;
+   * «Primeros», «1°CB» o «1er. Curso» → «1° curso». Sin número reconocible, devuelve el texto tal cual.
+   * Si el nombre no dice «grado» ni «curso», del 7 en adelante es grado y del 1 al 6, curso.
+   */
+  const ORDINALES = { primer: 1, segund: 2, tercer: 3, cuart: 4, quint: 5, sext: 6, septim: 7, octav: 8, noven: 9 };
+  util.cursoCorto = nombre => {
+    const t = util.texto(nombre);
+    const norm = util.normalizar(t);
+    const m = t.match(/^\s*(\d+)/);
+    let n = m ? Number(m[1]) : 0;
+    if (!n) {
+      const clave = Object.keys(ORDINALES).find(k => norm.startsWith(k));
+      if (!clave) return t;
+      n = ORDINALES[clave];
+    }
+    const tipo = /grado/.test(norm) ? "grado" : /curso/.test(norm) ? "curso" : (n >= 7 ? "grado" : "curso");
+    return `${n}° ${tipo}`;
+  };
+
   function panelBusqueda(opciones = {}) {
     const opc = Object.assign({
       contenedor: "#panel",
@@ -507,6 +528,10 @@
       anchoTelefono: 700,
       textoBoton: "☰ Lista",
       barra: null,
+      flechas: false,          // true: ↑ y ↓ eligen el registro anterior o siguiente
+      grupo: null,             // r => texto del grupo (por ejemplo, el curso): agrupa la lista
+      ordenGrupo: null,        // r => valor para ordenar los grupos (opcional)
+      claseFila: null,         // r => clase CSS extra de la fila (por ejemplo, "cu-inactivo")
       alSeleccionar: null
     }, opciones);
 
@@ -573,10 +598,20 @@
         ? util.plural(lista.length, "resultado")
         : util.plural(lista.length, uno, varios) + (letra ? ` · letra ${letra}` : "");
       if (!lista.length) { ul.innerHTML = `<li class="cu-panel-vacio">${util.esc(opc.vacio)}</li>`; return; }
+      let grupoAnterior = null;
       ul.innerHTML = lista.map(r => {
         const det = detalleDe(r);
         const foto = opc.foto ? `<img class="cu-panel-foto" src="${util.esc(opc.foto(r) || util.FOTO_VACIA)}" alt="" loading="lazy" onerror="this.onerror=null;this.src=ColegioUI.util.FOTO_VACIA">` : "";
-        return `<li><button type="button" data-id="${r.id}"${r.id === seleccionado ? ' class="cu-activo" aria-current="true"' : ""}>` +
+        // Encabezado de grupo cuando cambia (por ejemplo, el curso)
+        let cab = "";
+        if (opc.grupo && r.__grupo !== grupoAnterior) {
+          cab = `<li class="cu-panel-grupo" role="presentation">${util.esc(r.__grupo || "Sin grupo")}</li>`;
+          grupoAnterior = r.__grupo;
+        }
+        const clases = [r.id === seleccionado ? "cu-activo" : "", opc.claseFila ? util.texto(opc.claseFila(r)) : ""]
+          .filter(Boolean).join(" ");
+        return cab + `<li><button type="button" data-id="${r.id}"${clases ? ` class="${util.esc(clases)}"` : ""}` +
+          `${r.id === seleccionado ? ' aria-current="true"' : ""}>` +
           `${foto}<span class="cu-panel-textos"><span class="cu-panel-nombre">${util.esc(nombreDe(r))}</span>` +
           `${det ? `<span class="cu-panel-detalle">${util.esc(det)}</span>` : ""}</span></button></li>`;
       }).join("");
@@ -611,8 +646,17 @@
     function datos(lista) {
       registros = (lista || []).map(r => Object.assign({}, r, {
         __letra: util.normalizar(nombreDe(r)).charAt(0).toUpperCase(),
-        __busqueda: textoBusqueda(r)
-      })).sort((a, b) => util.comparar(nombreDe(a), nombreDe(b)));
+        __busqueda: textoBusqueda(r),
+        __grupo: opc.grupo ? util.texto(opc.grupo(r)) : "",
+        __ordenGrupo: opc.ordenGrupo ? opc.ordenGrupo(r) : null
+      })).sort((a, b) => {
+        if (opc.grupo) {
+          const ga = a.__ordenGrupo ?? a.__grupo, gb = b.__ordenGrupo ?? b.__grupo;
+          const c = (typeof ga === "number" && typeof gb === "number") ? ga - gb : util.comparar(ga, gb);
+          if (c) return c;
+        }
+        return util.comparar(nombreDe(a), nombreDe(b));
+      });
       if (letra && !registros.some(r => r.__letra === letra)) letra = "";
       dibujarLetras();
       dibujarLista();
@@ -645,6 +689,30 @@
       }
     });
     window.addEventListener("resize", () => { if (!esTelefono()) document.body.classList.remove("cu-ver-lista"); });
+
+    // Flechas ↑ y ↓: registro anterior o siguiente de la lista visible (opción flechas: true)
+    if (opc.flechas) document.addEventListener("keydown", ev => {
+      if (ev.key !== "ArrowUp" && ev.key !== "ArrowDown") return;
+      if (ev.altKey || ev.ctrlKey || ev.metaKey) return;
+      const t = ev.target;
+      const enBuscador = t === inp;
+      // En otros campos de texto o listas, las flechas conservan su función normal
+      if (!enBuscador && t.closest && t.closest("textarea, select, input:not([type=search])")) return;
+      const botones = [...ul.querySelectorAll("button[data-id]")];
+      if (!botones.length) return;
+      ev.preventDefault();
+      const actual = botones.findIndex(b => Number(b.dataset.id) === seleccionado);
+      const paso = ev.key === "ArrowDown" ? 1 : -1;
+      const destino = actual < 0 ? (paso > 0 ? 0 : botones.length - 1)
+                                 : Math.min(botones.length - 1, Math.max(0, actual + paso));
+      if (destino === actual) return;
+      const id = Number(botones[destino].dataset.id);
+      seleccionar(id);
+      if (!enBuscador) {
+        const b = ul.querySelector(`button[data-id="${id}"]`);
+        if (b) b.focus({ preventScroll: true });
+      }
+    });
 
     // Altura de la barra superior, para que el panel quede fijo debajo de ella
     const barraSup = document.querySelector(".cu-barra");
@@ -690,6 +758,59 @@
   }
 
   /* ==========================================================================
+     TEMA CLARO U OSCURO (botón ☀/☾)
+     - La elección es de cada usuario y vale para todos los widgets con tema
+       (se guarda con una clave común, no con la clave del widget).
+     - Sin elección guardada, sigue la preferencia del sistema.
+     - Pone data-tema="oscuro" o "claro" en <html>; la impresión siempre es clara.
+     ========================================================================== */
+  const CLAVE_TEMA = "colegio-ui.tema";
+  const temaSistema = () => (global.matchMedia && global.matchMedia("(prefers-color-scheme: dark)").matches) ? "oscuro" : "claro";
+  const temaGuardado = () => { const v = leerPref(CLAVE_TEMA, null); return v === "oscuro" || v === "claro" ? v : null; };
+
+  function crearTema(cfg) {
+    const opc = typeof cfg === "object" ? cfg : {};
+    const b = boton("", "cu-tema");
+    b.setAttribute("aria-pressed", "false");
+    let actual = null;
+
+    function aplicar(valor, avisar = true) {
+      actual = valor === "oscuro" ? "oscuro" : "claro";
+      document.documentElement.dataset.tema = actual;
+      const oscuro = actual === "oscuro";
+      b.textContent = oscuro ? "☀" : "☾";
+      b.title = oscuro ? "Cambiar al tema claro" : "Cambiar al tema oscuro";
+      b.setAttribute("aria-label", b.title);
+      b.setAttribute("aria-pressed", oscuro ? "true" : "false");
+      if (avisar && typeof opc.alCambiar === "function") opc.alCambiar(actual);
+    }
+
+    b.addEventListener("click", () => {
+      const nuevo = actual === "oscuro" ? "claro" : "oscuro";
+      guardarPref(CLAVE_TEMA, nuevo);
+      aplicar(nuevo);
+    });
+    // Otro widget abierto cambió el tema (mismo origen): se aplica aquí también
+    global.addEventListener("storage", ev => {
+      if (ev.key === CLAVE_TEMA) aplicar(temaGuardado() || temaSistema());
+    });
+    // Sin elección guardada, acompaña los cambios del sistema
+    if (global.matchMedia) {
+      const mq = global.matchMedia("(prefers-color-scheme: dark)");
+      const seguir = () => { if (!temaGuardado()) aplicar(temaSistema()); };
+      mq.addEventListener ? mq.addEventListener("change", seguir) : mq.addListener && mq.addListener(seguir);
+    }
+    aplicar(temaGuardado() || temaSistema(), false);
+
+    return {
+      elemento: b,
+      get valor() { return actual; },
+      /** Cambia el tema desde el código y lo guarda: "claro" u "oscuro". */
+      fijar(valor) { guardarPref(CLAVE_TEMA, valor); aplicar(valor); }
+    };
+  }
+
+  /* ==========================================================================
      INICIO
      ========================================================================== */
   function iniciar(config = {}) {
@@ -702,7 +823,8 @@
       impresion: {},
       filtros: [],
       acciones: [],
-      imprimir: true
+      imprimir: true,
+      tema: false
     }, config);
 
     document.body.classList.add("cu");
@@ -758,6 +880,13 @@
       };
     }
 
+    // Tema: se aplica dentro de iniciar(), antes de que el widget dibuje su contenido
+    let tema = null;
+    if (cfg.tema) {
+      tema = crearTema(cfg.tema);
+      zonaHerr.appendChild(tema.elemento);
+    }
+
     const acciones = {};
     (cfg.acciones || []).forEach(a => {
       const b = boton(a.texto, a.primario ? "cu-boton--primario" : "", a.titulo);
@@ -789,6 +918,7 @@
       acciones,
       zoom,
       gris,
+      tema,
       botonImprimir,
       contenedor,
       /** Cambia el tamaño de página: { tamano, orientacion, margen }. */
