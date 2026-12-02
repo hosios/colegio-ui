@@ -194,6 +194,7 @@ Variables principales: `--cu-tinta`, `--cu-suave`, `--cu-linea`, `--cu-banda`, `
 
 ## Historial
 
+- **1.3.1**: corrige la publicación de la 1.3.0, en la que colegio-ui.css había quedado con el contenido del README. Sin cambios de funciones.
 - **1.3.0**: tema claro u oscuro con el botón ☀/☾ (`tema: true`, elección común a todos los widgets e impresión siempre clara); en `panelBusqueda`, `flechas`, `grupo`, `ordenGrupo` y `claseFila`; `util.cursoCorto()`.
 - **1.2.0**: `ColegioUI.panelBusqueda()` (lista lateral con buscador, letras A–Z y modo teléfono) y `util.normalizar()`.
 - **1.1.1**: `sinRef` reconoce la columna a mostrar (texto) como referencia con valor y acepta listas de referencias.
