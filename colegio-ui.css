@@ -1,8 +1,9 @@
 /* ============================================================================
-   COLEGIO-UI 1.2.0 — Hoja de estilos compartida de los widgets de Grist
+   COLEGIO-UI 1.3.0 — Hoja de estilos compartida de los widgets de Grist
    ----------------------------------------------------------------------------
    - Paleta azul marino (Libretas / Notas 1), tipografía Source Sans 3
-   - Barra superior común: filtros, zoom, escala de grises, acciones, imprimir
+   - Barra superior común: filtros, zoom, escala de grises, tema, acciones, imprimir
+   - Tema oscuro opcional (html[data-tema="oscuro"]); la impresión siempre es clara
    - Componentes: títulos, resumen, grupos, tablas, insignias, mensajes, fotos
    - Impresión en tamaño carta (el tamaño se ajusta desde colegio-ui.js)
    Todas las clases llevan el prefijo «cu-» para no chocar con el CSS propio
@@ -244,6 +245,15 @@ html.cu-gris .cu-contenido { filter: grayscale(1); }
 .cu-panel-lista button.cu-activo .cu-panel-nombre { color: var(--cu-acento); }
 .cu-panel-detalle { font-size: 12px; color: var(--cu-suave); }
 .cu-panel-vacio { padding: 10px 12px; color: var(--cu-suave); }
+/* Encabezado de grupo (opción grupo de panelBusqueda) */
+.cu-panel-grupo {
+  position: sticky; top: 0; z-index: 1;
+  padding: 6px 12px 3px; font-size: 12px; font-weight: 700; letter-spacing: .02em;
+  color: var(--cu-acento); background: var(--cu-fondo); border-bottom: 1px solid var(--cu-linea);
+}
+/* Clase de fila sugerida para registros inactivos (opción claseFila) */
+.cu-panel-lista button.cu-inactivo .cu-panel-nombre { color: var(--cu-suave); font-weight: 400; }
+.cu-panel-lista button.cu-inactivo .cu-panel-foto { opacity: .55; }
 
 /* Botón «☰ Lista»: solo en el teléfono */
 .cu-panel-abrir { display: none; }
@@ -259,9 +269,62 @@ html.cu-gris .cu-contenido { filter: grayscale(1); }
 }
 
 /* ---------------------------------------------------------------------------
-   12. IMPRESIÓN (el tamaño de página lo define colegio-ui.js; carta por defecto)
+   12. TEMA OSCURO (opción tema: true; botón ☀/☾ en la barra)
+   Los componentes usan las variables, así que cambian solos. Cada widget
+   ajusta sus propios colores con el selector html[data-tema="oscuro"].
+   --------------------------------------------------------------------------- */
+html[data-tema="oscuro"] {
+  --cu-tinta: #e2e8f0;
+  --cu-suave: #9fb0c3;
+  --cu-tenue: #5f7186;
+  --cu-linea: #2b3a4c;
+  --cu-linea-fuerte: #3d4f65;
+  --cu-fondo: #111925;
+  --cu-banda: #182332;
+  --cu-resalte: #1d2a3b;
+  --cu-marino: #3565b0;
+  --cu-marino-oscuro: #2a528f;
+  --cu-marino-claro: #3a4f73;
+  --cu-acento: #6f9be0;
+  --cu-alerta: #ff8f86;
+  --cu-alerta-fondo: #3b1f1f;
+  --cu-exito: #74cdb2;
+  --cu-exito-fondo: #15322b;
+  color-scheme: dark;
+}
+html[data-tema="oscuro"] .cu-boton--activo { background: var(--cu-marino); border-color: var(--cu-marino); color: #fff; }
+html[data-tema="oscuro"] .cu-boton--primario:hover { background: var(--cu-marino-oscuro); border-color: var(--cu-marino-oscuro); }
+html[data-tema="oscuro"] .cu-barra { border-bottom-color: var(--cu-linea-fuerte); }
+html[data-tema="oscuro"] .cu-cargando { background: rgba(17, 25, 37, .95); }
+html[data-tema="oscuro"] .cu-insignia--acento { background: var(--cu-marino); }
+html[data-tema="oscuro"] .cu-resumen b { color: var(--cu-acento); }
+
+.cu-boton.cu-tema { min-width: 34px; padding: 3px 8px; font-size: 17px; line-height: 1; }
+
+/* ---------------------------------------------------------------------------
+   13. IMPRESIÓN (el tamaño de página lo define colegio-ui.js; carta por defecto)
    --------------------------------------------------------------------------- */
 @media print {
+  /* La hoja impresa siempre sale en el tema claro */
+  html[data-tema="oscuro"] {
+  --cu-tinta: #1f2d3d;
+  --cu-suave: #5b6b7c;
+  --cu-tenue: #a3afbb;
+  --cu-linea: #d7dee6;
+  --cu-linea-fuerte: #b9c4d0;
+  --cu-fondo: #ffffff;
+  --cu-banda: #f3f6f9;
+  --cu-resalte: #f8fafc;
+  --cu-marino: #214478;
+  --cu-marino-oscuro: #1a365f;
+  --cu-marino-claro: #b0c0e4;
+  --cu-acento: var(--cu-marino);
+  --cu-alerta: #b3261e;
+  --cu-alerta-fondo: #fbe9e7;
+  --cu-exito: #27675b;
+  --cu-exito-fondo: #e3f1ee;
+  color-scheme: light;
+  }
   .cu-barra, .cu-no-imprimir, .cu-mensaje--alerta, .cu-cargando, .cu-panel-abrir { display: none !important; }
   .cu-con-panel { display: block; }
   .cu-zoom { zoom: 1 !important; }
